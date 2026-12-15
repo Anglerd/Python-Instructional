@@ -2,6 +2,5 @@
 __pycache__/
 *starting questions.txt
 *answers.txt
-*.pdf
 .venv/
 .idea/
