@@ -1,0 +1,6 @@
+when games start pieces are only on "even" cells within their "starting row"
+absolute value of movement for both x and y will always be equal
+signs for movement can be in any combination (4)
+when players turn starts we have to check if that piece is diagonal from an enemy piece, if it is that piece is added to a list of pieces that are forced to move for taking.
+kings are the only pieces that can move in opposite y direction
+red can only move in positive y until king, black can only move in negative y until king
