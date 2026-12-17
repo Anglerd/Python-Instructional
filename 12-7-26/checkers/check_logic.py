@@ -1,26 +1,29 @@
+ROW_SIZE = 8
+CODE_ROW_MAX = ROW_SIZE - 1
+MAX_INDEX = ROW_SIZE * ROW_SIZE - 1
 def num_to_xy(num):
-    out_x = num % 8 # chessboard is always 8x8
-    out_y = num // 8
+    out_x = num % ROW_SIZE
+    out_y = num // ROW_SIZE
     return out_x, out_y
 
 def xy_to_num(x, y):
-    if x > 7:
-        print(f"x {x} out of range, please use a value of 0 to 7")
-    if y > 7:
-        print(f"y {y} out of range, please use a value of 0 to 7")
-    return y * 8 + x
+    if x > CODE_ROW_MAX:
+        print(f"x {x} out of range, please use a value of 0 to {CODE_ROW_MAX}")
+    if y > CODE_ROW_MAX:
+        print(f"y {y} out of range, please use a value of 0 to {CODE_ROW_MAX}")
+    return y * ROW_SIZE + x
 
 def add_y(num, y):
-    proposed_val = y * 8 + num
-    if not (0 <= proposed_val < 7 * 7): # TODO is it 7*7 or 8*8?
-        print(f"adding {y * 8} ({y} * 8) to {num} would have the reference be out of range")
+    proposed_val = y * ROW_SIZE + num
+    # if not (0 <= proposed_val < MAX_INDEX):
+        # print(f"adding {y * ROW_SIZE} ({y} * {ROW_SIZE}) to {num} would have the reference be out of range")
     return proposed_val
 
 def add_x(num, x):
     proposed_val = x + num
-    check_num = (num % 8) + x
-    if not (0 <= check_num <= 7):
-        print(f"adding {x} to {num} would have the reference be out of range (new x={check_num})")
+    # check_num = (num % ROW_SIZE) + x
+    # if not (0 <= check_num <= CODE_ROW_MAX):
+        # print(f"adding {x} to {num} would have the reference be out of range (new x={check_num})")
     return proposed_val
 
 def add_xy(num, x, y):
@@ -47,17 +50,17 @@ def check_for_priority_capture(player, game_board):
     for index, cell in enumerate(game_board):
         if cell == player:
             for x in [-1, 1]:
-                check_x = (index % 8) + x
-                if 0 <= check_x <= 7:
+                check_x = (index % ROW_SIZE) + x
+                if 0 <= check_x <= CODE_ROW_MAX:
                     for y in [-1, 1]:
                         check_y = add_y(index, y)
-                        if 0 <= check_y <= 7 * 7: # TODO same as 15
+                        if 0 <= check_y <= MAX_INDEX:
                             if game_board[add_xy(index, x, y)] == -1 * player:
                                 x += x
                                 y += y
                                 check_x = (index % 8) + x
                                 check_y = add_y(index, y)
-                                if 0 <= check_x <= 7 and 0 <= check_y <= 7 * 7: # TODO same as 15
+                                if 0 <= check_x <= CODE_ROW_MAX and 0 <= check_y <= MAX_INDEX:
                                     out_list.add(index)
     return out_list
 
@@ -68,10 +71,19 @@ def capture_move(game_board, start_num, x, y):
         return
     inner_x = x + x
     inner_y = y + y
-    check_x = (start_num % 8) + x
+    check_x = (start_num % ROW_SIZE) + x
     check_y = add_y(start_num, y)
-    if not (0 <= check_x <= 7 and 0 <= check_y <= 7 * 7): # TODO same as 15
+    if not (0 <= check_x <= CODE_ROW_MAX and 0 <= check_y <= MAX_INDEX):
         print("Attempted to capture a piece that would move the capture piece out of bounds")
     game_board[add_xy(start_num, x, y)] = 0
     # TODO add board saving logic here
     move_piece(game_board, start_num, inner_x, inner_y)
+
+def start_board():
+    game_board = [0] * ROW_SIZE * ROW_SIZE
+    for num in range(64):
+        if num // 8 < (ROW_SIZE // 2 - 1) and num % 2 == 0:
+            game_board[num] = 1
+        elif num // 8 > (ROW_SIZE - (ROW_SIZE // 2 - 1)) and num % 2 == 0:
+            game_board[num] = -1
+    return game_board
