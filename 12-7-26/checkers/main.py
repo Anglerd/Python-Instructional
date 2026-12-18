@@ -27,7 +27,7 @@ def print_board(game_board):
         print_string = ""
         for char in game_board[row * 8: (row + 1) * 8]:
             this_string = ""
-            if char != -1:
+            if char.color != -1:
                 this_string += " "
             this_string += str(char)
             print_string += f"{this_string},"
@@ -44,10 +44,17 @@ if __name__ == "__main__":
         print_board(game_board)
         priority = check_logic.check_for_priority_capture(current_turn, game_board)
         if not priority:
-            moveable_piece = []
+            moveable_piece = set()
             for index, cell in enumerate(game_board):
-                if cell == current_turn:
-                    moveable_piece.append(index)
+                if cell.color == current_turn:
+                    for x in [-1, 1]:
+                        check_x = (index % check_logic.ROW_SIZE) + x
+                        if 0 <= check_x <= check_logic.CODE_ROW_MAX:
+                            for y in [-1, 1]:
+                                check_y = check_logic.add_y(index, y)
+                                if (0 <= check_y <= check_logic.MAX_INDEX) and (y == current_turn or cell.king):
+                                    if not game_board[check_logic.add_xy(index, x, y)].color:
+                                        moveable_piece.add(index)
         else:
             moveable_piece = priority
         valid_checker = []
@@ -56,8 +63,76 @@ if __name__ == "__main__":
             valid_checker.append(check_logic.num_to_xy(index))
         chosen_piece = get_xy_coord("Choose a piece given above, enter only the numerical values shown", valid_checker)
         if priority:
-            # TODO add fancy logic to check which direction the chosen piece can move to capture pieces, if only one move then just move the piece
-            pass
+            while True:
+                possible_moves = []
+                # chosen_index = check_logic.xy_to_num(chosen_piece[0], chosen_piece[1])
+                for x in [-1, 1]:
+                    check_x = chosen_piece[0] + x
+                    if 0 <= check_x <= check_logic.CODE_ROW_MAX:
+                        for y in [-1, 1]:
+                            check_y = chosen_piece[1] + y
+                            if 0 <= check_y <= check_logic.CODE_ROW_MAX and (y == current_turn or game_board[check_logic.xy_to_num(chosen_piece[0], chosen_piece[1])].king):
+                                if game_board[check_logic.xy_to_num(check_x, check_y)].color == -1 * current_turn:
+                                    if 0 <= check_x + x <= check_logic.CODE_ROW_MAX and 0 <= check_y + y <= check_logic.CODE_ROW_MAX:
+                                        possible_index = check_logic.xy_to_num((2 * x) + chosen_piece[0], (2 * y) + chosen_piece[1])
+                                        if not game_board[possible_index].color:
+                                            possible_moves.append(possible_index)
+                move_x, move_y = chosen_piece
+                chosen_piece = check_logic.xy_to_num(chosen_piece[0], chosen_piece[1])
+                if len(possible_moves) == 0:
+                    break
+                if len(possible_moves) == 1:
+                    chosen_move = possible_moves[0]
+                else:
+                    move_validation_list = []
+                    for this_move in possible_moves:
+                        move_validation_list.append(check_logic.num_to_xy(this_move))
+                        print(check_logic.num_to_xy(this_move))
+                    chosen_move = get_xy_coord("Choose a value from above for the chosen piece to move to", move_validation_list)
+                    chosen_move = check_logic.xy_to_num(chosen_move[0], chosen_move[1])
+                new_x, new_y = check_logic.num_to_xy(chosen_move)
+                move_x = (new_x - move_x) // 2
+                move_y = (new_y - move_y) // 2
+                check_logic.capture_move(game_board, chosen_piece, move_x, move_y)
+                moved_piece = game_board[chosen_piece]
+                chosen_piece = check_logic.num_to_xy(check_logic.add_xy(chosen_piece, move_x * 2, move_y * 2))
+                if (chosen_piece[1] == 0 and moved_piece.color == -1) or (chosen_piece[1] == check_logic.CODE_ROW_MAX and moved_piece.color == 1):
+                    moved_piece.king = True
+            game_over = True
+            for this_piece in game_board:
+                if this_piece.color != current_turn:
+                    game_over = False
+                    break
+            if game_over:
+                break
         else:
-            # TODO similar to above, but without needing to check for pieces that need to be captured
-            pass
+            # chosen_piece = check_logic.xy_to_num(chosen_piece[0], chosen_piece[1])
+            possible_moves = []
+            for x in [-1, 1]:
+                check_x = chosen_piece[0] + x
+                if 0 <= check_x <= check_logic.CODE_ROW_MAX:
+                    for y in [-1, 1]:
+                        check_y = chosen_piece[1] + y
+                        if 0 <= check_y <= check_logic.CODE_ROW_MAX and (y == current_turn or game_board[check_logic.xy_to_num(chosen_piece[0], chosen_piece[1])].king):
+                            this_possible_move = check_logic.xy_to_num(check_x, check_y)
+                            if not game_board[this_possible_move].color:
+                                possible_moves.append(this_possible_move)
+            if len(possible_moves) == 1:
+                chosen_move = possible_moves[0]
+            else:
+                move_validation_list = []
+                for this_move in possible_moves:
+                    move_validation_list.append(check_logic.num_to_xy(this_move))
+                    print(check_logic.num_to_xy(this_move))
+                chosen_move = get_xy_coord("Choose a value from above for the chosen piece to move to", move_validation_list)
+                chosen_move = check_logic.xy_to_num(chosen_move[0], chosen_move[1])
+            new_x, new_y = check_logic.num_to_xy(chosen_move)
+            move_x = (new_x - chosen_piece[0])
+            move_y = (new_y - chosen_piece[1])
+            moved_piece = game_board[check_logic.xy_to_num(chosen_piece[0], chosen_piece[1])]
+            check_logic.move_piece(game_board, check_logic.xy_to_num(chosen_piece[0], chosen_piece[1]), move_x, move_y)
+            if (new_y == 0 and moved_piece.color == -1) or (new_y == check_logic.CODE_ROW_MAX and moved_piece.color == 1):
+                moved_piece.king = True
+        current_turn = -1 * current_turn
+    print("Game over")
+    # TODO add deleting game from db here

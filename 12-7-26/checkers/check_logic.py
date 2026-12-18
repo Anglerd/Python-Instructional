@@ -1,6 +1,18 @@
 ROW_SIZE = 8
 CODE_ROW_MAX = ROW_SIZE - 1
 MAX_INDEX = ROW_SIZE * ROW_SIZE - 1
+
+class piece():
+    def __init__(self, color):
+        self.color = color
+        self.king = False
+
+    def set_king(self):
+        self.king = True
+
+    def __str__(self):
+        return str(self.color)
+
 def num_to_xy(num):
     out_x = num % ROW_SIZE
     out_y = num // ROW_SIZE
@@ -33,40 +45,44 @@ def move_piece(game_board, start_num, x, y):
     if abs(x) != abs(y):
         print("Attempted to move a piece in an illegal way (x != y)")
         return
-    this_color = game_board[start_num]
-    if this_color == 0:
+    this_piece = game_board[start_num]
+    if this_piece.color == 0:
         print(f"Attempted to move a null piece")
         return
     new_cell = add_xy(start_num, x, y)
-    if game_board[new_cell] != 0:
+    if game_board[new_cell].color != 0:
         print(f"Attempted to move a piece to a cell that is already occupied")
         return
-    game_board[new_cell] = this_color
-    game_board[start_num] = 0
+    game_board[new_cell] = this_piece
+    game_board[start_num] = piece(0)
     # TODO add board saving logic here
+
+def check_move(game_board, new_abs_x, new_abs_y):
+    check_num = xy_to_num(new_abs_x, new_abs_y)
+    return not game_board[check_num].color
 
 def check_for_priority_capture(player, game_board):
     out_list = set()
     for index, cell in enumerate(game_board):
-        if cell == player:
+        if cell.color == player:
             for x in [-1, 1]:
                 check_x = (index % ROW_SIZE) + x
                 if 0 <= check_x <= CODE_ROW_MAX:
                     for y in [-1, 1]:
                         check_y = add_y(index, y)
-                        if 0 <= check_y <= MAX_INDEX:
-                            if game_board[add_xy(index, x, y)] == -1 * player:
+                        if (0 <= check_y <= MAX_INDEX) and (y == player or cell.king):
+                            if game_board[add_xy(index, x, y)].color == -1 * player:
                                 x += x
                                 y += y
                                 check_x = (index % 8) + x
                                 check_y = add_y(index, y)
-                                if 0 <= check_x <= CODE_ROW_MAX and 0 <= check_y <= MAX_INDEX:
+                                if 0 <= check_x <= CODE_ROW_MAX and 0 <= check_y <= MAX_INDEX and not game_board[add_xy(index, x, y)].color:
                                     out_list.add(index)
     return out_list
 
 def capture_move(game_board, start_num, x, y):
     """Moves a piece in the given x and y direction (use 1 or -1) and removes the opposing piece in the cell given by the x, y"""
-    if game_board[start_num] * -1 != game_board[add_xy(start_num, x, y)]:
+    if game_board[start_num].color * -1 != game_board[add_xy(start_num, x, y)].color:
         print("Attempted an illegal capture")
         return
     inner_x = x + x
@@ -75,15 +91,16 @@ def capture_move(game_board, start_num, x, y):
     check_y = add_y(start_num, y)
     if not (0 <= check_x <= CODE_ROW_MAX and 0 <= check_y <= MAX_INDEX):
         print("Attempted to capture a piece that would move the capture piece out of bounds")
-    game_board[add_xy(start_num, x, y)] = 0
+    game_board[add_xy(start_num, x, y)] = piece(0)
     # TODO add board saving logic here
     move_piece(game_board, start_num, inner_x, inner_y)
 
 def start_board():
-    game_board = [0] * ROW_SIZE * ROW_SIZE
+    game_board = [piece(0)] * ROW_SIZE * ROW_SIZE
     for num in range(64):
-        if num // 8 < (ROW_SIZE // 2 - 1) and num % 2 == 0:
-            game_board[num] = 1
-        elif num // 8 > (ROW_SIZE - (ROW_SIZE // 2 - 1)) and num % 2 == 0:
-            game_board[num] = -1
+        x, y = num_to_xy(num)
+        if num // 8 < (ROW_SIZE // 2 - 1) and (x + y) % 2 == 0:
+            game_board[num] = piece(1)
+        elif num // 8 > (ROW_SIZE - (ROW_SIZE // 2)) and (x + y) % 2 == 0:
+            game_board[num] = piece(-1)
     return game_board
