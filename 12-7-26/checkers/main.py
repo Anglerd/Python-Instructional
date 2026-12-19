@@ -1,4 +1,5 @@
 import check_logic
+import db_connector
 
 def get_input(prompt, type_converter):
     while True:
@@ -35,11 +36,24 @@ def print_board(game_board):
 
 if __name__ == "__main__":
     if "y" in input("Would you like to load a game from the database? y/n\n").lower():
-        # TODO add game load logic here
-        pass
+        game_ids = db_connector.fetch_game_id()
+        for this_id in game_ids:
+            print(this_id)
+        chosen_game = validate_input("Please choose a game id from above", game_ids, int)
+        game_id, current_turn, game_board = db_connector.get_game(chosen_game)
     else:
         game_board = check_logic.start_board()
         current_turn = 1
+        game_id = db_connector.save_game(current_turn)
+        for index, this_cell in enumerate(game_board):
+            game_saver = []
+            this_x, this_y = check_logic.num_to_xy(index)
+            game_saver.append(this_y)
+            game_saver.append(this_x)
+            game_saver.append(this_cell.color)
+            game_saver.append(game_id)
+            game_saver.append(this_cell.king)
+            db_connector.save_cells(*game_saver)
     while True:
         print_board(game_board)
         priority = check_logic.check_for_priority_capture(current_turn, game_board)
@@ -93,7 +107,7 @@ if __name__ == "__main__":
                 new_x, new_y = check_logic.num_to_xy(chosen_move)
                 move_x = (new_x - move_x) // 2
                 move_y = (new_y - move_y) // 2
-                check_logic.capture_move(game_board, chosen_piece, move_x, move_y)
+                check_logic.capture_move(game_board, chosen_piece, move_x, move_y, game_id)
                 moved_piece = game_board[chosen_piece]
                 chosen_piece = check_logic.num_to_xy(check_logic.add_xy(chosen_piece, move_x * 2, move_y * 2))
                 if (chosen_piece[1] == 0 and moved_piece.color == -1) or (chosen_piece[1] == check_logic.CODE_ROW_MAX and moved_piece.color == 1):
@@ -130,9 +144,10 @@ if __name__ == "__main__":
             move_x = (new_x - chosen_piece[0])
             move_y = (new_y - chosen_piece[1])
             moved_piece = game_board[check_logic.xy_to_num(chosen_piece[0], chosen_piece[1])]
-            check_logic.move_piece(game_board, check_logic.xy_to_num(chosen_piece[0], chosen_piece[1]), move_x, move_y)
+            check_logic.move_piece(game_board, check_logic.xy_to_num(chosen_piece[0], chosen_piece[1]), move_x, move_y, game_id)
             if (new_y == 0 and moved_piece.color == -1) or (new_y == check_logic.CODE_ROW_MAX and moved_piece.color == 1):
                 moved_piece.king = True
         current_turn = -1 * current_turn
-    print("Game over")
-    # TODO add deleting game from db here
+        db_connector.update_game(current_turn, game_id)
+    print(f"Game over. {current_turn} wins!")
+    db_connector.delete_game(game_id)

@@ -1,3 +1,5 @@
+import db_connector
+
 ROW_SIZE = 8
 CODE_ROW_MAX = ROW_SIZE - 1
 MAX_INDEX = ROW_SIZE * ROW_SIZE - 1
@@ -41,7 +43,7 @@ def add_x(num, x):
 def add_xy(num, x, y):
     return add_y(add_x(num, x), y)
 
-def move_piece(game_board, start_num, x, y):
+def move_piece(game_board, start_num, x, y, game_id):
     if abs(x) != abs(y):
         print("Attempted to move a piece in an illegal way (x != y)")
         return
@@ -55,7 +57,10 @@ def move_piece(game_board, start_num, x, y):
         return
     game_board[new_cell] = this_piece
     game_board[start_num] = piece(0)
-    # TODO add board saving logic here
+    x, y = num_to_xy(start_num)
+    db_connector.update_cell(y, x, 0, game_id, False)
+    x, y = num_to_xy(new_cell)
+    db_connector.update_cell(y, x, this_piece.color, game_id, this_piece.king)
 
 def check_move(game_board, new_abs_x, new_abs_y):
     check_num = xy_to_num(new_abs_x, new_abs_y)
@@ -80,7 +85,7 @@ def check_for_priority_capture(player, game_board):
                                     out_list.add(index)
     return out_list
 
-def capture_move(game_board, start_num, x, y):
+def capture_move(game_board, start_num, x, y, game_id):
     """Moves a piece in the given x and y direction (use 1 or -1) and removes the opposing piece in the cell given by the x, y"""
     if game_board[start_num].color * -1 != game_board[add_xy(start_num, x, y)].color:
         print("Attempted an illegal capture")
@@ -92,8 +97,9 @@ def capture_move(game_board, start_num, x, y):
     if not (0 <= check_x <= CODE_ROW_MAX and 0 <= check_y <= MAX_INDEX):
         print("Attempted to capture a piece that would move the capture piece out of bounds")
     game_board[add_xy(start_num, x, y)] = piece(0)
-    # TODO add board saving logic here
-    move_piece(game_board, start_num, inner_x, inner_y)
+    x , y = num_to_xy(add_xy(start_num, x, y))
+    db_connector.update_cell(y, x, 0, game_id, False)
+    move_piece(game_board, start_num, inner_x, inner_y, game_id)
 
 def start_board():
     game_board = [piece(0)] * ROW_SIZE * ROW_SIZE
