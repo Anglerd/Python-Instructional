@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Checkers</title>
+<style>
+  :root { --light:#f0d9b5; --dark:#b58863; --sel:#f1c40f; }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; min-height:100vh; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:14px;
+    background:#20232a; color:#eee; font-family:system-ui,Segoe UI,Arial,sans-serif;
+  }
+  h1 { margin:0; font-weight:600; letter-spacing:2px; }
+  .controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:center; }
+  button {
+    padding:8px 16px; border:none; border-radius:6px; cursor:pointer;
+    background:#3498db; color:#fff; font-weight:600;
+  }
+  button:hover { background:#2980b9; }
+  input {
+    padding:8px 10px; border-radius:6px; border:none; width:130px; font-size:14px;
+  }
+  #status { font-size:17px; min-height:22px; }
+  .board {
+    display:grid;
+    grid-template-columns:repeat(8, 68px);
+    grid-template-rows:repeat(8, 68px);
+    border:4px solid #111;
+    box-shadow:0 8px 24px rgba(0,0,0,.6);
+  }
+  .cell {
+    position:relative; display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+  }
+  .cell.light { background:var(--light); }
+  .cell.dark  { background:var(--dark); }
+  .cell.selected { box-shadow:inset 0 0 0 4px var(--sel); }
+  .piece {
+    width:52px; height:52px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-size:26px; line-height:1; font-weight:700; user-select:none;
+  }
+  .piece.white {
+    background:radial-gradient(circle at 32% 30%, #fff, #cfcfcf);
+    color:#333; border:2px solid #888;
+  }
+  .piece.black {
+    background:radial-gradient(circle at 32% 30%, #555, #111);
+    color:#ffd700; border:2px solid #000;
+  }
+  .piece.king::after { content:"♛"; }
+</style>
+</head>
+<body>
+  <h1>CHECKERS</h1>
+  <div class="controls">
+    <button id="newBtn">New Game</button>
+    <input id="gameId" type="number" placeholder="Game ID" min="1">
+    <button id="loadBtn">Load Game</button>
+    <button id="listBtn">List Games</button>
+  </div>
+  <div id="status">Click “New Game” to start a match.</div>
+  <div id="board" class="board"></div>
+
+<script>
+  const API = location.origin.startsWith("http")
+      ? location.origin
+      : "http://localhost:5000";
+
+  let gameId  = null;
+  let board   = null;   // 8x8 array of null | {color, king}
+  let turn    = null;   // 1 = white, -1 = black
+  let selected = null;  // {row, col}
+
+  const $ = id => document.getElementById(id);
+
+  async function api(path, opts = {}) {
+    const res = await fetch(API + path, opts);
+    let body;
+    try { body = await res.json(); } catch { body = {error:"Bad response"}; }
+    return { ok: res.ok, body };
+  }
+
+  async function newGame() {
+    const { ok, body } = await api("/api/new_game", { method:"POST" });
+    if (!ok) return alert(body.error || "Failed to create game");
+    adoptState(body);
+    $("gameId").value = body.game_id;
+  }
+
+  async function loadGame() {
+    const id = $("gameId").value;
+    if (!id) return alert("Enter a game ID first");
+    const { ok, body } = await api(`/api/load_game/${id}`);
+    if (!ok) return alert(body.error || "Game not found");
+    adoptState(body);
+  }
+
+  async function listGames() {
+    const { ok, body } = await api("/api/games");
+    if (!ok) return alert(body.error || "Could not list games");
+    if (!body.games.length) return alert("No games yet.");
+    alert("Existing game IDs:\n" + body.games.join(", "));
+  }
+
+  function adoptState(state) {
+    gameId = state.game_id;
+    board  = state.board;
+    turn   = state.turn;
+    selected = null;
+    render();
+    if (state.winner) {
+      $("status").textContent =
+        `Game #${gameId} — ${state.winner === 1 ? "White" : "Black"} wins!`;
+    } else {
+      updateStatus();
+    }
+  }
+
+  function updateStatus() {
+    if (!gameId) { $("status").textContent = "Click “New Game” to start."; return; }
+    $("status").textContent =
+      `Game #${gameId} — ${turn === 1 ? "White" : "Black"} to move`;
+  }
+
+  function render() {
+    const boardEl = $("board");
+    boardEl.innerHTML = "";
+    if (!board) return;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const cell = document.createElement("div");
+        cell.className = "cell " + (((r + c) % 2 === 0) ? "light" : "dark");
+        if (selected && selected.row === r && selected.col === c)
+          cell.classList.add("selected");
+        const p = board[r][c];
+        if (p) {
+          const pe = document.createElement("div");
+          pe.className = "piece " + (p.color === 1 ? "white" : "black")
+                        + (p.king ? " king" : "");
+          cell.appendChild(pe);
+        }
+        cell.addEventListener("click", () => onClick(r, c));
+        boardEl.appendChild(cell);
+      }
+    }
+  }
+
+  async function onClick(row, col) {
+    if (!board) return;
+    const p = board[row][col];
+
+    // No selection yet → pick a piece of the side to move
+    if (!selected) {
+      if (p && p.color === turn) {
+        selected = { row, col };
+        render();
+      }
+      return;
+    }
+
+    // Clicking another of your own pieces re-selects
+    if (p && p.color === turn) {
+      selected = { row, col };
+      render();
+      return;
+    }
+
+    // Otherwise attempt the move
+    const payload = {
+      game_id: gameId,
+      from_row: selected.row, from_col: selected.col,
+      to_row: row,            to_col: col
+    };
+    const { ok, body } = await api("/api/move", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+
+    if (!ok) {
+      selected = null;
+      render();
+      return alert(body.error || "Illegal move");
+    }
+    adoptState(body);
+  }
+
+  $("newBtn").addEventListener("click", newGame);
+  $("loadBtn").addEventListener("click", loadGame);
+  $("listBtn").addEventListener("click", listGames);
+</script>
+</body>
+</html>
