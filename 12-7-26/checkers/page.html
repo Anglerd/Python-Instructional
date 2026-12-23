@@ -72,6 +72,9 @@
   let board   = null;   // 8x8 array of null | {color, king}
   let turn    = null;   // 1 = white, -1 = black
   let selected = null;  // {row, col}
+  let continueFrom = null;
+  let legalMoves = [];
+  let busy = false;
 
   const $ = id => document.getElementById(id);
 
@@ -85,8 +88,8 @@
   async function newGame() {
     const { ok, body } = await api("/api/new_game", { method:"POST" });
     if (!ok) return alert(body.error || "Failed to create game");
-    adoptState(body);
     $("gameId").value = body.game_id;
+    await adoptState(body);
   }
 
   async function loadGame() {
@@ -94,7 +97,7 @@
     if (!id) return alert("Enter a game ID first");
     const { ok, body } = await api(`/api/load_game/${id}`);
     if (!ok) return alert(body.error || "Game not found");
-    adoptState(body);
+    await adoptState(body);
   }
 
   async function listGames() {
@@ -104,18 +107,55 @@
     alert("Existing game IDs:\n" + body.games.join(", "));
   }
 
-  function adoptState(state) {
+  function movesFor(row, col) {
+    return legalMoves.filter(m => m.from_row === row && m.from_col === col);
+  }
+
+  async function playMove(move) {
+    if (busy) return;
+    busy = true;
+    const payload = {
+      game_id: gameId,
+      from_row: move.from_row, from_col: move.from_col,
+      to_row: move.to_row,     to_col: move.to_col
+    };
+    const { ok, body } = await api("/api/move", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    busy = false;
+    if (!ok) {
+      selected = continueFrom
+        ? { row: continueFrom.row, col: continueFrom.col }
+        : null;
+      render();
+      return alert(body.error || "Illegal move");
+    }
+    await adoptState(body);
+  }
+
+  async function adoptState(state) {
     gameId = state.game_id;
     board  = state.board;
     turn   = state.turn;
-    selected = null;
+    continueFrom = state.continue_from || null;
+    legalMoves = state.legal_moves || [];
+    selected = continueFrom ? { row: continueFrom.row, col: continueFrom.col } : null;
     render();
     if (state.winner) {
       $("status").textContent =
         `Game #${gameId} — ${state.winner === 1 ? "White" : "Black"} wins!`;
+      return;
+    }
+    if (continueFrom) {
+      $("status").textContent =
+        `Game #${gameId} — ${turn === 1 ? "White" : "Black"} must continue capturing`;
     } else {
       updateStatus();
     }
+    if (legalMoves.length === 1)
+      await playMove(legalMoves[0]);
   }
 
   function updateStatus() {
@@ -148,12 +188,14 @@
   }
 
   async function onClick(row, col) {
-    if (!board) return;
+    if (!board || busy) return;
     const p = board[row][col];
 
     // No selection yet → pick a piece of the side to move
     if (!selected) {
       if (p && p.color === turn) {
+        const moves = movesFor(row, col);
+        if (moves.length === 1) return playMove(moves[0]);
         selected = { row, col };
         render();
       }
@@ -162,29 +204,21 @@
 
     // Clicking another of your own pieces re-selects
     if (p && p.color === turn) {
+      if (continueFrom) {
+        return;
+      }
+      const moves = movesFor(row, col);
+      if (moves.length === 1) return playMove(moves[0]);
       selected = { row, col };
       render();
       return;
     }
 
     // Otherwise attempt the move
-    const payload = {
-      game_id: gameId,
+    await playMove({
       from_row: selected.row, from_col: selected.col,
       to_row: row,            to_col: col
-    };
-    const { ok, body } = await api("/api/move", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
     });
-
-    if (!ok) {
-      selected = null;
-      render();
-      return alert(body.error || "Illegal move");
-    }
-    adoptState(body);
   }
 
   $("newBtn").addEventListener("click", newGame);
