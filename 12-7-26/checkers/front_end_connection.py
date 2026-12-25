@@ -14,6 +14,7 @@ app = Flask(__name__)
 CORS(app)
 
 chain_lock = {}
+history = {}
 
 def board_to_json(board):
     grid = []
@@ -28,6 +29,25 @@ def board_to_json(board):
         grid.append(row)
     return grid
 
+def copy_board(board):
+    copied = []
+    for p in board:
+        clone = check_logic.piece(p.color)
+        clone.king = p.king
+        copied.append(clone)
+    return copied
+
+def save_snapshot(game_id, board, turn):
+    history.setdefault(game_id, []).append({
+        "board": copy_board(board),
+        "turn": turn,
+        "locked": chain_lock.get(game_id)
+    })
+
+def write_board(board, game_id):
+    for idx, p in enumerate(board):
+        r, c = divmod(idx, N)
+        db_connector.update_cell(r, c, p.color, game_id, p.king)
 
 def find_priority_captures(player, board):
     out = set()
@@ -143,6 +163,28 @@ def load_game_state(game_id):
         print("load_game_state:", exc)
         return None, None, None
 
+@app.route("/api/undo", methods=["POST"])
+def undo_move():
+    data = request.get_json(silent=True) or {}
+    try:
+        game_id = int(data["game_id"])
+    except (KeyError, TypeError, ValueError):
+        return jsonify({"error": "Missing or invalid fields"}), 400
+    gid, turn, board = load_game_state(game_id)
+    if gid is None:
+        return jsonify({"error": "Game not found"}), 404
+    stack = history.get(game_id) or []
+    if not stack:
+        return jsonify({"error": "Nothing to undo"}), 400
+    snap = stack.pop()
+    write_board(snap["board"], game_id)
+    db_connector.update_game(snap["turn"], game_id)
+    if snap["locked"] is None:
+        chain_lock.pop(game_id, None)
+    else:
+        chain_lock[game_id] = snap["locked"]
+    return jsonify(state_payload(game_id, snap["board"], snap["turn"]))
+
 @app.route("/")
 def index():
     return send_from_directory(os.path.dirname(os.path.abspath(__file__)), "page.html")
@@ -215,6 +257,7 @@ def make_move():
             return jsonify({"error": "Pieces move forward only"}), 400
         if board[end_idx].color != 0:
             return jsonify({"error": "Cell occupied"}), 400
+        save_snapshot(game_id, board, player)
         check_logic.move_piece(board, start_idx, dc, dr, game_id)
     elif abs(dc) == 2:
         if start_idx not in priority:
@@ -226,6 +269,7 @@ def make_move():
             return jsonify({"error": "No opponent piece to capture"}), 400
         if board[end_idx].color != 0:
             return jsonify({"error": "Landing cell occupied"}), 400
+        save_snapshot(game_id, board, player)
         check_logic.capture_move(board, start_idx, dc // 2, dr // 2, game_id)
     else:
         return jsonify({"error": "Invalid move distance"}), 400

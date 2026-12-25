@@ -59,6 +59,7 @@
     <input id="gameId" type="number" placeholder="Game ID" min="1">
     <button id="loadBtn">Load Game</button>
     <button id="listBtn">List Games</button>
+    <button id="undoBtn">Undo</button>
   </div>
   <div id="status">Click “New Game” to start a match.</div>
   <div id="board" class="board"></div>
@@ -135,7 +136,7 @@
     await adoptState(body);
   }
 
-  async function adoptState(state) {
+  async function adoptState(state, allowAuto = true) {
     gameId = state.game_id;
     board  = state.board;
     turn   = state.turn;
@@ -154,8 +155,21 @@
     } else {
       updateStatus();
     }
-    if (legalMoves.length === 1)
+    if (allowAuto && legalMoves.length === 1)
       await playMove(legalMoves[0]);
+  }
+
+  async function undoMove() {
+    if (!gameId || busy) return;
+    busy = true;
+    const { ok, body } = await api("/api/undo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ game_id: gameId })
+    });
+    busy = false;
+    if (!ok) return alert(body.error || "Nothing to undo");
+    await adoptState(body, false);
   }
 
   function updateStatus() {
@@ -224,6 +238,7 @@
   $("newBtn").addEventListener("click", newGame);
   $("loadBtn").addEventListener("click", loadGame);
   $("listBtn").addEventListener("click", listGames);
+  $("undoBtn").addEventListener("click", undoMove);
 </script>
 </body>
 </html>
